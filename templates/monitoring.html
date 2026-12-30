@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}Network Monitoring — {{ app_name }}{% endblock %}
+{% block page_title %}Network Traffic Monitoring &amp; Packet Analysis{% endblock %}
+
+{% block content %}
+<div class="grid-3">
+    <!-- 1. Simulated Traffic Lab -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">1. Simulated Traffic Generator</span>
+            <span class="badge badge-simulated">SIMULATED</span>
+        </div>
+        <p class="card-subtitle" style="margin-bottom:12px;">
+            Generates labeled synthetic network flows (clearly tagged <span class="mono">simulated</span>) for safe AI detection demos.
+        </p>
+        <form method="POST" action="{{ url_for('monitoring.monitoring_page') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="mode" value="simulate">
+            <div class="form-group">
+                <label for="sim_profile">Traffic Profile</label>
+                <select id="sim_profile" name="sim_profile">
+                    <option value="mixed">Mixed (Normal + Attack Patterns)</option>
+                    <option value="attack">Attack Burst Only (DDoS / Scan / Brute)</option>
+                    <option value="normal">Normal Baseline Only</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="sim_count">Flow Batch Size</label>
+                <input type="number" id="sim_count" name="sim_count" value="12" min="1" max="50">
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">Run Simulated Traffic Batch</button>
+        </form>
+    </div>
+
+    <!-- 2. Offline PCAP Analysis -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">2. Offline PCAP / Wireshark Analyzer</span>
+            <span class="badge badge-pcap">PCAP</span>
+        </div>
+        <p class="card-subtitle" style="margin-bottom:12px;">
+            Inspect packets from Wireshark <span class="mono">.pcap/.pcapng</span> captures using Scapy flow extraction.
+        </p>
+        <form method="POST" action="{{ url_for('monitoring.monitoring_page') }}" enctype="multipart/form-data" style="margin-bottom:10px;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="mode" value="pcap_upload">
+            <div class="form-group">
+                <label for="pcap_file">Upload PCAP File</label>
+                <input type="file" id="pcap_file" name="pcap_file" accept=".pcap,.pcapng,.cap">
+            </div>
+            <button type="submit" class="btn btn-success" style="width:100%;">Analyze Uploaded PCAP</button>
+        </form>
+        <form method="POST" action="{{ url_for('monitoring.monitoring_page') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="mode" value="pcap_demo">
+            <button type="submit" class="btn btn-outline" style="width:100%;">Analyze Built-in Demo PCAP</button>
+        </form>
+    </div>
+
+    <!-- 3. Authorized Live Capture -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">3. Authorized Live Capture (Scapy)</span>
+            <span class="badge badge-live">{{ 'ENABLED' if live_enabled else 'POLICY LOCKED' }}</span>
+        </div>
+        <p class="card-subtitle" style="margin-bottom:12px;">
+            Bounded packet sniffing restricted to authorized CIDRs (<span class="mono">{{ authorized_cidrs|join(', ') }}</span>).
+            {% if not live_enabled %} Enable in <a href="{{ url_for('dashboard.settings') }}">Settings</a> for lab interfaces.{% endif %}
+        </p>
+        <form method="POST" action="{{ url_for('monitoring.monitoring_page') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="mode" value="live_capture">
+            <div class="form-group">
+                <label for="interface">Network Interface</label>
+                <select id="interface" name="interface">
+                    {% for iface in interfaces %}
+                    <option value="{{ iface.name }}">{{ iface.name }} ({{ iface.ipv4 }} - {{ iface.status }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="packet_count">Max Packets</label>
+                    <input type="number" id="packet_count" name="packet_count" value="30" min="1" max="500">
+                </div>
+                <div class="form-group">
+                    <label for="duration_sec">Timeout (s)</label>
+                    <input type="number" id="duration_sec" name="duration_sec" value="5" min="1" max="30">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-warning" style="width:100%;">Start Bounded Capture</button>
+        </form>
+    </div>
+</div>
+
+<div class="grid-2">
+    <div class="card">
+        <div class="card-header"><span class="card-title">Protocol Traffic Breakdown</span></div>
+        <div class="table-responsive">
+            <table class="soc-table">
+                <thead><tr><th>Protocol</th><th>Flows</th><th>Total Bytes</th></tr></thead>
+                <tbody>
+                    {% for p in proto_stats %}
+                    <tr><td><strong>{{ p.protocol }}</strong></td><td>{{ p.cnt }}</td><td class="mono">{{ p.total_bytes }}</td></tr>
+                    {% else %}
+                    <tr><td colspan="3" style="color:#64748b;">No traffic logged yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header"><span class="card-title">Detected Host Network Interfaces</span></div>
+        <div class="table-responsive">
+            <table class="soc-table">
+                <thead><tr><th>Interface</th><th>IPv4 Address</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for iface in interfaces[:8] %}
+                    <tr><td>{{ iface.name }}</td><td class="mono">{{ iface.ipv4 }}</td><td><span class="badge {{ 'badge-normal' if iface.status == 'UP' else 'badge-low' }}">{{ iface.status }}</span></td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <span class="card-title">Recent Network Flow Logs</span>
+        <input type="text" id="flowSearchInput" placeholder="Search IP, protocol, origin..." onkeyup="filterTableRows('flowSearchInput', 'flowLogsTable')" style="width:240px;">
+    </div>
+    <div class="table-responsive">
+        <table class="soc-table" id="flowLogsTable">
+            <thead>
+                <tr>
+                    <th>ID</th><th>Timestamp</th><th>Source</th><th>Destination</th>
+                    <th>Protocol</th><th>Packets</th><th>Bytes</th><th>Origin</th><th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in recent_logs %}
+                <tr>
+                    <td class="mono">#{{ log.id }}</td>
+                    <td class="mono">{{ log.timestamp }}</td>
+                    <td class="mono">{{ log.src_ip }}:{{ log.src_port }}</td>
+                    <td class="mono">{{ log.dst_ip }}:{{ log.dst_port }}</td>
+                    <td>{{ log.protocol }}</td>
+                    <td>{{ log.packet_count }}</td>
+                    <td class="mono">{{ log.byte_count }}</td>
+                    <td><span class="badge badge-{{ log.traffic_source }}">{{ log.traffic_source|upper }}</span></td>
+                    <td><span class="badge badge-{{ log.status|lower }}">{{ log.status }}</span></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="9" style="text-align:center; color:#64748b;">No flows logged yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

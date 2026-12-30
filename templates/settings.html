@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Settings &amp; Audit — {{ app_name }}{% endblock %}
+{% block page_title %}System Security Settings &amp; Administration{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+    <div class="card">
+        <div class="card-header"><span class="card-title">Detection &amp; Monitoring Policy</span></div>
+        <form method="POST" action="{{ url_for('dashboard.settings') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="form-group">
+                <label for="active_model">Primary Supervised Classifier</label>
+                <select id="active_model" name="active_model">
+                    {% for m in available_models %}
+                    <option value="{{ m }}" {% if settings_map.get('active_model') == m %}selected{% endif %}>{{ m }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="anomaly_threshold">Threat Confidence / Anomaly Threshold (0.30 - 0.99)</label>
+                <input type="number" step="0.01" min="0.30" max="0.99" id="anomaly_threshold" name="anomaly_threshold" value="{{ settings_map.get('anomaly_threshold', '0.65') }}">
+            </div>
+
+            <div class="form-group">
+                <label for="authorized_cidrs">Authorized Lab CIDRs (comma-separated)</label>
+                <input type="text" id="authorized_cidrs" name="authorized_cidrs" value="{{ settings_map.get('authorized_cidrs', '127.0.0.0/8,192.168.0.0/16') }}">
+            </div>
+
+            <div class="form-group">
+                <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+                    <input type="checkbox" name="auto_generate_alerts" {% if settings_map.get('auto_generate_alerts') == 'true' %}checked{% endif %}>
+                    Automatically generate Security Alerts for detected threats
+                </label>
+            </div>
+
+            <div class="form-group" style="margin-bottom:16px;">
+                <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+                    <input type="checkbox" name="live_capture_enabled" {% if settings_map.get('live_capture_enabled') == 'true' %}checked{% endif %}>
+                    Enable live Scapy packet capture (Authorized Lab Environments ONLY)
+                </label>
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="width:100%;">Save Policy Configuration</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><span class="card-title">Update Administrator Password</span></div>
+        <form method="POST" action="{{ url_for('auth.change_password') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-group">
+                <label for="current_password">Current Password</label>
+                <input type="password" id="current_password" name="current_password" required>
+            </div>
+            <div class="form-group">
+                <label for="new_password">New Password (min 8 chars)</label>
+                <input type="password" id="new_password" name="new_password" minlength="8" required>
+            </div>
+            <div class="form-group" style="margin-bottom:16px;">
+                <label for="confirm_password">Confirm New Password</label>
+                <input type="password" id="confirm_password" name="confirm_password" minlength="8" required>
+            </div>
+            <button type="submit" class="btn btn-warning" style="width:100%;">Change Password</button>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header"><span class="card-title">Recent Administrative Audit Logs</span></div>
+    <div class="table-responsive">
+        <table class="soc-table">
+            <thead><tr><th>Timestamp</th><th>User</th><th>Action</th><th>Target</th><th>Details</th><th>Source IP</th></tr></thead>
+            <tbody>
+                {% for a in audit_logs %}
+                <tr>
+                    <td class="mono">{{ a.created_at }}</td>
+                    <td><strong>{{ a.username }}</strong></td>
+                    <td class="mono">{{ a.action }}</td>
+                    <td class="mono">{{ a.target_type }}:{{ a.target_id }}</td>
+                    <td style="font-size:12px;">{{ a.details }}</td>
+                    <td class="mono">{{ a.ip_address }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

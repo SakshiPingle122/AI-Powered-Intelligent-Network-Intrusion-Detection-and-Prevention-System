@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% block title %}ML Models &amp; Datasets — {{ app_name }}{% endblock %}
+{% block page_title %}Machine Learning Models &amp; Dataset Management{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+    <div class="card">
+        <div class="card-header"><span class="card-title">Dataset Integration &amp; Model Training</span></div>
+        <p class="card-subtitle" style="margin-bottom:12px;">
+            Supports <strong>CICIDS2017</strong>, <strong>UNSW-NB15</strong>, and Canonical CSV schemas. Cleaning automatically removes duplicates, imputes missing/infinite values, and normalizes numerical features.
+        </p>
+        <form method="POST" action="{{ url_for('dashboard.models_page') }}" enctype="multipart/form-data">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="train">
+            <div class="form-group">
+                <label for="dataset_choice">Built-in Benchmark Sample Dataset</label>
+                <select id="dataset_choice" name="dataset_choice">
+                    <option value="cicids2017">CICIDS2017 Sample (BENIGN, DDoS, PortScan, BruteForce, Bot)</option>
+                    <option value="unsw_nb15">UNSW-NB15 Sample (Normal, DoS, Exploits, Reconnaissance, Fuzzers)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="dataset_file">Or Upload Custom / Full CSV Dataset (Optional)</label>
+                <input type="file" id="dataset_file" name="dataset_file" accept=".csv">
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">Preprocess Dataset &amp; Train All 7 ML Models</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><span class="card-title">Primary Detection Classifier Selection</span></div>
+        <p class="card-subtitle" style="margin-bottom:12px;">
+            Select which trained supervised classifier leads real-time traffic inspection (always paired with Isolation Forest anomaly scoring).
+        </p>
+        <form method="POST" action="{{ url_for('dashboard.models_page') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="set_active_model">
+            <div class="form-group">
+                <label for="active_model">Active Model</label>
+                <select id="active_model" name="active_model">
+                    {% for name in ['Random Forest', 'Decision Tree', 'SVM (RBF)', 'XGBoost'] %}
+                    <option value="{{ name }}" {% if name == active_model %}selected{% endif %}>{{ name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn btn-success" style="width:100%; margin-top:8px;">Set Active Intrusion Detector</button>
+        </form>
+        <div style="margin-top:14px; font-size:12px; color:#94a3b8;">
+            Current Active Model: <strong style="color:#38bdf8;">{{ active_model }}</strong>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <span class="card-title">Model Evaluation Comparison (Genuine Held-Out Test Split)</span>
+        <span class="card-subtitle">All metrics computed dynamically on real test split</span>
+    </div>
+    <div class="table-responsive">
+        <table class="soc-table">
+            <thead>
+                <tr>
+                    <th>Algorithm</th><th>Category</th><th>Dataset</th><th>Samples</th>
+                    <th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1-Score</th>
+                    <th>ROC-AUC / Unsupervised Metric</th><th>Train Time</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in models_data %}
+                <tr>
+                    <td><strong>{{ m.model_name }}</strong></td>
+                    <td>{{ m.model_type }}</td>
+                    <td class="mono">{{ m.dataset_name }}</td>
+                    <td>{{ m.sample_count }}</td>
+                    <td class="mono">{{ (m.accuracy * 100)|round(2)|string + '%' if m.accuracy is not none else 'N/A' }}</td>
+                    <td class="mono">{{ (m.precision_score * 100)|round(2)|string + '%' if m.precision_score is not none else 'N/A' }}</td>
+                    <td class="mono">{{ (m.recall_score * 100)|round(2)|string + '%' if m.recall_score is not none else 'N/A' }}</td>
+                    <td class="mono">{{ (m.f1_score * 100)|round(2)|string + '%' if m.f1_score is not none else 'N/A' }}</td>
+                    <td class="mono">
+                        {% if m.roc_auc is not none %}
+                            ROC-AUC: {{ (m.roc_auc * 100)|round(2) }}%
+                        {% elif m.silhouette_score is not none %}
+                            Silhouette: {{ m.silhouette_score|round(4) }}
+                        {% elif m.explained_variance is not none %}
+                            Explained Var: {{ (m.explained_variance * 100)|round(2) }}%
+                        {% else %}N/A{% endif %}
+                    </td>
+                    <td class="mono">{{ m.training_time_sec|round(3) }}s</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="grid-2">
+    <div class="card">
+        <div class="card-header"><span class="card-title">PCA 2D Dimensionality Projection (Test Sample)</span></div>
+        <div id="pcaScatterChart" class="chart-box"></div>
+    </div>
+    <div class="card">
+        <div class="card-header"><span class="card-title">Top Random Forest Feature Importances</span></div>
+        <div id="featureImpChart" class="chart-box"></div>
+    </div>
+</div>
+
+<div class="grid-2">
+    <div class="card">
+        <div class="card-header"><span class="card-title">K-Means Cluster Summary</span></div>
+        <div class="table-responsive">
+            <table class="soc-table">
+                <thead><tr><th>Cluster ID</th><th>Flow Count</th><th>Attack Concentration</th></tr></thead>
+                <tbody>
+                    {% for c in kmeans_clusters %}
+                    <tr>
+                        <td class="mono">Cluster {{ c.cluster_id }}</td>
+                        <td>{{ c.size }}</td>
+                        <td class="mono">{{ (c.attack_rate * 100)|round(1) }}%</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="3" style="color:#64748b;">No clustering stats available.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header"><span class="card-title">Generated Matplotlib Confusion Matrix</span></div>
+        <img src="{{ url_for('static', filename='images/confusion_matrix.png') }}" alt="Confusion Matrix" style="max-width:100%; border-radius:8px; border:1px solid #23314d;">
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    if (typeof Plotly === "undefined") return;
+
+    const pcaPts = {{ pca_scatter | tojson }};
+    if (pcaPts.length > 0) {
+        const grouped = {};
+        pcaPts.forEach(p => {
+            if (!grouped[p.label]) grouped[p.label] = { x: [], y: [] };
+            grouped[p.label].x.push(p.pc1);
+            grouped[p.label].y.push(p.pc2);
+        });
+        const traces = Object.keys(grouped).map(lbl => ({
+            x: grouped[lbl].x,
+            y: grouped[lbl].y,
+            mode: "markers",
+            type: "scatter",
+            name: lbl,
+            marker: { size: 7, opacity: 0.8 }
+        }));
+        const pcaLayout = getChartLayoutBase();
+        pcaLayout.xaxis.title = "PC1";
+        pcaLayout.yaxis.title = "PC2";
+        Plotly.newPlot("pcaScatterChart", traces, pcaLayout, { responsive: true, displayModeBar: false });
+    }
+
+    const featImp = {{ feature_importances | tojson }};
+    if (featImp.length > 0) {
+        const rev = [...featImp].reverse();
+        const featLayout = getChartLayoutBase();
+        featLayout.margin = { t: 10, r: 20, b: 36, l: 140 };
+        Plotly.newPlot("featureImpChart", [{
+            x: rev.map(f => f.importance),
+            y: rev.map(f => f.feature),
+            type: "bar",
+            orientation: "h",
+            marker: { color: "#22c55e" }
+        }], featLayout, { responsive: true, displayModeBar: false });
+    }
+});
+</script>
+{% endblock %}

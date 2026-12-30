@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+{% block title %}Intrusion Detection — {{ app_name }}{% endblock %}
+{% block page_title %}AI-Based Intrusion Detection Engine{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <div>
+            <span class="card-title">Interactive Flow Inspector &amp; Real-Time Classification</span>
+            <div class="card-subtitle">Active Primary Classifier: <strong>{{ active_model }}</strong> + Isolation Forest Anomaly Fusion</div>
+        </div>
+        <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="fillPreset('normal')">Preset: Normal HTTPS</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="fillPreset('ddos')">Preset: SYN/DDoS Flood</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="fillPreset('portscan')">Preset: PortScan</button>
+        </div>
+    </div>
+
+    <form id="flowInspectForm" onsubmit="submitFlowInspection(event)">
+        <div class="form-grid">
+            <div class="form-group"><label>Source IP</label><input type="text" id="f_src_ip" value="10.0.2.99" required></div>
+            <div class="form-group"><label>Destination IP</label><input type="text" id="f_dst_ip" value="192.168.1.10" required></div>
+            <div class="form-group"><label>Source Port</label><input type="number" id="f_src_port" value="44812" min="0" max="65535"></div>
+            <div class="form-group"><label>Dest Port</label><input type="number" id="f_dst_port" value="80" min="0" max="65535"></div>
+            <div class="form-group">
+                <label>Protocol</label>
+                <select id="f_protocol">
+                    <option value="TCP">TCP</option><option value="UDP">UDP</option>
+                    <option value="ICMP">ICMP</option><option value="HTTP">HTTP</option>
+                    <option value="HTTPS">HTTPS</option><option value="SSH">SSH</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Classifier Model</label>
+                <select id="f_model">
+                    {% for m in available_models %}
+                    <option value="{{ m }}" {% if m == active_model %}selected{% endif %}>{{ m }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group"><label>Duration (s)</label><input type="number" step="0.001" id="f_duration" value="0.08"></div>
+            <div class="form-group"><label>Fwd Packets</label><input type="number" id="f_fwd_pkts" value="160"></div>
+            <div class="form-group"><label>Bwd Packets</label><input type="number" id="f_bwd_pkts" value="1"></div>
+            <div class="form-group"><label>Fwd Bytes</label><input type="number" id="f_fwd_bytes" value="128000"></div>
+            <div class="form-group"><label>Bwd Bytes</label><input type="number" id="f_bwd_bytes" value="64"></div>
+            <div class="form-group"><label>SYN Flag Count</label><input type="number" id="f_syn" value="48"></div>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-top:10px; flex-wrap:wrap; gap:10px;">
+            <label style="display:flex; align-items:center; gap:6px;">
+                <input type="checkbox" id="f_record" checked> Save flow to SQLite &amp; auto-generate alert if threat
+            </label>
+            <button type="submit" class="btn btn-primary">Classify Network Flow with AI</button>
+        </div>
+    </form>
+
+    <div id="flowPredictionResult" style="display:none; margin-top:16px; padding:14px; border-radius:8px; background:#0d1424; border:1px solid #23314d;"></div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <span class="card-title">Detected Intrusions &amp; Suspicious Flows</span>
+        <input type="text" id="threatSearch" placeholder="Filter threats..." onkeyup="filterTableRows('threatSearch', 'threatsTable')" style="width:220px;">
+    </div>
+    <div class="table-responsive">
+        <table class="soc-table" id="threatsTable">
+            <thead>
+                <tr>
+                    <th>ID</th><th>Timestamp</th><th>Category</th><th>Severity</th>
+                    <th>Source &rarr; Dest</th><th>Protocol</th><th>Model</th>
+                    <th>Confidence</th><th>Anomaly</th><th>Origin</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in threats %}
+                <tr>
+                    <td class="mono">#{{ t.id }}</td>
+                    <td class="mono">{{ t.detected_at }}</td>
+                    <td><strong>{{ t.threat_category }}</strong></td>
+                    <td><span class="badge badge-{{ t.severity|lower }}">{{ t.severity }}</span></td>
+                    <td class="mono">{{ t.src_ip }} &rarr; {{ t.dst_ip }}</td>
+                    <td>{{ t.protocol }}</td>
+                    <td>{{ t.model_used }}</td>
+                    <td class="mono">{{ (t.confidence_score * 100)|round(1) }}%</td>
+                    <td class="mono">{{ (t.anomaly_score * 100)|round(1) }}%</td>
+                    <td><span class="badge badge-{{ t.traffic_source }}">{{ t.traffic_source|upper }}</span></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="10" style="text-align:center; color:#64748b;">No threats detected yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function fillPreset(kind) {
+    if (kind === "normal") {
+        document.getElementById("f_src_ip").value = "192.168.1.45";
+        document.getElementById("f_dst_ip").value = "192.168.1.10";
+        document.getElementById("f_dst_port").value = 443;
+        document.getElementById("f_protocol").value = "HTTPS";
+        document.getElementById("f_duration").value = 0.85;
+        document.getElementById("f_fwd_pkts").value = 12;
+        document.getElementById("f_bwd_pkts").value = 10;
+        document.getElementById("f_fwd_bytes").value = 5100;
+        document.getElementById("f_bwd_bytes").value = 4800;
+        document.getElementById("f_syn").value = 1;
+    } else if (kind === "ddos") {
+        document.getElementById("f_src_ip").value = "10.0.2.99";
+        document.getElementById("f_dst_ip").value = "192.168.1.10";
+        document.getElementById("f_dst_port").value = 80;
+        document.getElementById("f_protocol").value = "TCP";
+        document.getElementById("f_duration").value = 0.08;
+        document.getElementById("f_fwd_pkts").value = 160;
+        document.getElementById("f_bwd_pkts").value = 1;
+        document.getElementById("f_fwd_bytes").value = 128000;
+        document.getElementById("f_bwd_bytes").value = 64;
+        document.getElementById("f_syn").value = 48;
+    } else {
+        document.getElementById("f_src_ip").value = "172.16.4.88";
+        document.getElementById("f_dst_ip").value = "192.168.1.10";
+        document.getElementById("f_dst_port").value = 445;
+        document.getElementById("f_protocol").value = "TCP";
+        document.getElementById("f_duration").value = 0.012;
+        document.getElementById("f_fwd_pkts").value = 2;
+        document.getElementById("f_bwd_pkts").value = 0;
+        document.getElementById("f_fwd_bytes").value = 112;
+        document.getElementById("f_bwd_bytes").value = 0;
+        document.getElementById("f_syn").value = 1;
+    }
+}
+
+async function submitFlowInspection(e) {
+    e.preventDefault();
+    const box = document.getElementById("flowPredictionResult");
+    box.style.display = "block";
+    box.innerHTML = "Running AI classification...";
+
+    const payload = {
+        csrf_token: "{{ csrf_token() }}",
+        src_ip: document.getElementById("f_src_ip").value,
+        dst_ip: document.getElementById("f_dst_ip").value,
+        src_port: Number(document.getElementById("f_src_port").value),
+        dst_port: Number(document.getElementById("f_dst_port").value),
+        protocol: document.getElementById("f_protocol").value,
+        model_name: document.getElementById("f_model").value,
+        duration: Number(document.getElementById("f_duration").value),
+        total_fwd_packets: Number(document.getElementById("f_fwd_pkts").value),
+        total_bwd_packets: Number(document.getElementById("f_bwd_pkts").value),
+        total_fwd_bytes: Number(document.getElementById("f_fwd_bytes").value),
+        total_bwd_bytes: Number(document.getElementById("f_bwd_bytes").value),
+        syn_flag_count: Number(document.getElementById("f_syn").value),
+        record_to_db: document.getElementById("f_record").checked,
+    };
+
+    const resp = await fetch("/api/detection/predict-flow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": "{{ csrf_token() }}" },
+        body: JSON.stringify(payload),
+    });
+    const res = await resp.json();
+    if (!resp.ok) {
+        box.innerHTML = `<span style="color:#f87171;">Error: ${res.error || 'Request failed'}</span>`;
+        return;
+    }
+    const badgeCls = res.status === "Normal" ? "badge-normal" : (res.status === "Suspicious" ? "badge-suspicious" : "badge-malicious");
+    box.innerHTML = `
+        <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap;">
+            <span class="badge ${badgeCls}">${res.status.toUpperCase()}</span>
+            <strong>Classification: ${res.attack_label}</strong>
+            <span>Model: ${res.model_used}</span>
+            <span>Confidence: <strong>${(res.confidence_score * 100).toFixed(1)}%</strong></span>
+            <span>Isolation Forest Anomaly: <strong>${(res.anomaly_score * 100).toFixed(1)}%</strong></span>
+            ${res.alert_id ? `<span class="badge badge-high">Alert #${res.alert_id} Created</span>` : ""}
+        </div>
+    `;
+}
+</script>
+{% endblock %}

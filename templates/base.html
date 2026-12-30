@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ app_name }}{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
+</head>
+<body>
+<div class="soc-layout">
+    <aside class="sidebar" id="socSidebar">
+        <div class="sidebar-brand">
+            <div class="brand-shield">AI</div>
+            <div>
+                <div class="brand-title">{{ app_name }}</div>
+                <div class="brand-sub">SOC Security Console v{{ app_version }}</div>
+            </div>
+        </div>
+        <nav class="sidebar-nav">
+            <div class="nav-section-label">Operations</div>
+            <a class="nav-link {% if request.endpoint == 'dashboard.index' %}active{% endif %}" href="{{ url_for('dashboard.index') }}">
+                <span>Main Dashboard</span>
+            </a>
+            <a class="nav-link {% if request.endpoint == 'monitoring.monitoring_page' %}active{% endif %}" href="{{ url_for('monitoring.monitoring_page') }}">
+                <span>Network Monitoring</span>
+            </a>
+            <a class="nav-link {% if request.endpoint == 'dashboard.intrusion_detection' %}active{% endif %}" href="{{ url_for('dashboard.intrusion_detection') }}">
+                <span>Intrusion Detection</span>
+            </a>
+            <a class="nav-link {% if request.endpoint == 'dashboard.threat_analysis' %}active{% endif %}" href="{{ url_for('dashboard.threat_analysis') }}">
+                <span>Threat Analysis</span>
+            </a>
+
+            <div class="nav-section-label">Intelligence &amp; Response</div>
+            <a class="nav-link {% if request.endpoint == 'dashboard.models_page' %}active{% endif %}" href="{{ url_for('dashboard.models_page') }}">
+                <span>ML Models &amp; Datasets</span>
+            </a>
+            <a class="nav-link {% if request.endpoint == 'dashboard.alerts_page' %}active{% endif %}" href="{{ url_for('dashboard.alerts_page') }}">
+                <span>Security Alerts</span>
+                {% if open_alert_badge > 0 %}
+                <span class="nav-badge">{{ open_alert_badge }}</span>
+                {% endif %}
+            </a>
+            <a class="nav-link {% if request.endpoint == 'reports.reports_page' %}active{% endif %}" href="{{ url_for('reports.reports_page') }}">
+                <span>Reports &amp; Logs</span>
+            </a>
+
+            <div class="nav-section-label">Administration</div>
+            <a class="nav-link {% if request.endpoint == 'dashboard.settings' %}active{% endif %}" href="{{ url_for('dashboard.settings') }}">
+                <span>Settings &amp; Audit</span>
+            </a>
+        </nav>
+        <div class="sidebar-footer">
+            <div>Operator: <strong>{{ current_user or 'Admin' }}</strong> ({{ current_role or 'admin' }})</div>
+            <div style="margin-top: 8px;">
+                <a href="{{ url_for('auth.logout') }}" class="btn btn-outline btn-sm" style="width:100%;">Sign Out</a>
+            </div>
+        </div>
+    </aside>
+
+    <div class="main-wrapper">
+        <header class="topbar">
+            <div class="topbar-left">
+                <button type="button" class="menu-toggle" onclick="toggleSidebar()">&#9776;</button>
+                <h1 class="page-heading">{% block page_title %}Security Operations Dashboard{% endblock %}</h1>
+            </div>
+            <div class="topbar-right">
+                <span class="status-pill"><span class="pulse-dot"></span> AI Engine Active</span>
+                <span class="card-subtitle">Prevention: Simulation-Only</span>
+            </div>
+        </header>
+
+        <main class="content-area">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+            <div class="flash-container">
+                {% for category, msg in messages %}
+                <div class="alert-banner alert-{{ category if category in ['success','danger','warning','info'] else 'info' }}">
+                    <span>{{ msg }}</span>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</div>
+{% block scripts %}{% endblock %}
+</body>
+</html>

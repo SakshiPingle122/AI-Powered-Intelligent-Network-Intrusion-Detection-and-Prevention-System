@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Reports &amp; Logs — {{ app_name }}{% endblock %}
+{% block page_title %}Security Reports, Forensics &amp; Audit Logs{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <span class="card-title">Filter Network &amp; Threat Logs</span>
+        <a href="{{ url_for('reports.download_pdf', start_date=filters.start_date, end_date=filters.end_date, ip=filters.ip, protocol=filters.protocol) }}" class="btn btn-primary btn-sm">
+            Download PDF Security Report
+        </a>
+    </div>
+    <form method="GET" action="{{ url_for('reports.reports_page') }}" class="form-grid" style="align-items:end;">
+        <div class="form-group" style="margin-bottom:0;">
+            <label for="start_date">Start Date</label>
+            <input type="date" id="start_date" name="start_date" value="{{ filters.start_date }}">
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+            <label for="end_date">End Date</label>
+            <input type="date" id="end_date" name="end_date" value="{{ filters.end_date }}">
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+            <label for="ip">IP Address</label>
+            <input type="text" id="ip" name="ip" value="{{ filters.ip }}" placeholder="192.168.1.10">
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+            <label for="protocol">Protocol</label>
+            <select id="protocol" name="protocol">
+                <option value="">All Protocols</option>
+                {% for p in protocols %}
+                <option value="{{ p }}" {% if filters.protocol == p %}selected{% endif %}>{{ p }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+            <label for="category">Threat Category</label>
+            <select id="category" name="category">
+                <option value="">All Categories</option>
+                {% for c in categories %}
+                <option value="{{ c }}" {% if filters.category == c %}selected{% endif %}>{{ c }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div style="display:flex; gap:8px;">
+            <button type="submit" class="btn btn-success">Filter Logs</button>
+            <a href="{{ url_for('reports.reports_page') }}" class="btn btn-outline">Clear</a>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-header"><span class="card-title">Filtered Network Event Logs ({{ logs|length }})</span></div>
+    <div class="table-responsive">
+        <table class="soc-table">
+            <thead>
+                <tr>
+                    <th>ID</th><th>Timestamp</th><th>Source &rarr; Dest</th><th>Proto</th>
+                    <th>Pkts / Bytes</th><th>Origin</th><th>Status</th><th>Threat Category</th><th>Conf.</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for l in logs %}
+                <tr>
+                    <td class="mono">#{{ l.id }}</td>
+                    <td class="mono">{{ l.timestamp }}</td>
+                    <td class="mono">{{ l.src_ip }}:{{ l.src_port }} &rarr; {{ l.dst_ip }}:{{ l.dst_port }}</td>
+                    <td>{{ l.protocol }}</td>
+                    <td class="mono">{{ l.packet_count }} / {{ l.byte_count }}B</td>
+                    <td><span class="badge badge-{{ l.traffic_source }}">{{ l.traffic_source|upper }}</span></td>
+                    <td><span class="badge badge-{{ l.status|lower }}">{{ l.status }}</span></td>
+                    <td>{{ l.threat_category or 'Benign' }}</td>
+                    <td class="mono">{{ ((l.confidence_score * 100)|round(1)|string + '%') if l.confidence_score is not none else '-' }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="9" style="text-align:center; color:#64748b;">No logs matched your query filters.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header"><span class="card-title">Administrative &amp; Security Audit Trail</span></div>
+    <div class="table-responsive">
+        <table class="soc-table">
+            <thead><tr><th>Timestamp</th><th>Operator</th><th>Action</th><th>Target</th><th>Details</th><th>Client IP</th></tr></thead>
+            <tbody>
+                {% for a in audit_logs %}
+                <tr>
+                    <td class="mono">{{ a.created_at }}</td>
+                    <td><strong>{{ a.username }}</strong></td>
+                    <td class="mono">{{ a.action }}</td>
+                    <td class="mono">{{ a.target_type }}:{{ a.target_id }}</td>
+                    <td style="font-size:12px; color:#cbd5e1;">{{ a.details }}</td>
+                    <td class="mono">{{ a.ip_address }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

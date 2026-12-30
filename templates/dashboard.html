@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Main Dashboard — {{ app_name }}{% endblock %}
+{% block page_title %}SOC Security Operations Dashboard{% endblock %}
+
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
+    <div class="card-subtitle">
+        Unified visibility across simulated demonstrations, offline PCAP forensics, and authorized lab captures.
+    </div>
+    <div style="display:flex; align-items:center; gap:12px;">
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" id="autoRefreshToggle" checked> Live Polling (15s)
+        </label>
+        <a href="{{ url_for('monitoring.monitoring_page') }}" class="btn btn-primary btn-sm">Run Traffic Analysis</a>
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">Total Network Events</div>
+        <div class="kpi-value" id="kpiTotalEvents">{{ snapshot.counts.total_events }}</div>
+        <div class="kpi-sub">Logged network flows</div>
+    </div>
+    <div class="kpi-card kpi-green">
+        <div class="kpi-label">Normal Traffic</div>
+        <div class="kpi-value" id="kpiNormalTraffic">{{ snapshot.counts.normal_count }}</div>
+        <div class="kpi-sub">Benign baseline flows</div>
+    </div>
+    <div class="kpi-card kpi-amber">
+        <div class="kpi-label">Suspicious Traffic</div>
+        <div class="kpi-value" id="kpiSuspiciousTraffic">{{ snapshot.counts.suspicious_count }}</div>
+        <div class="kpi-sub">Anomalous / moderate risk</div>
+    </div>
+    <div class="kpi-card kpi-red">
+        <div class="kpi-label">Detected Threats</div>
+        <div class="kpi-value" id="kpiDetectedThreats">{{ snapshot.threat_counts.total_threats }}</div>
+        <div class="kpi-sub">Malicious + anomalous events</div>
+    </div>
+    <div class="kpi-card kpi-purple">
+        <div class="kpi-label">Critical &amp; High Open Alerts</div>
+        <div class="kpi-value" id="kpiUrgentAlerts">{{ snapshot.alert_counts.urgent_open_alerts }}</div>
+        <div class="kpi-sub">{{ snapshot.alert_counts.open_alerts }} total open alerts</div>
+    </div>
+</div>
+
+<div class="grid-2">
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">Network Traffic Activity Timeline</span>
+            <span class="card-subtitle">Normal vs Threat Flows</span>
+        </div>
+        <div id="trafficTimelineChart" class="chart-box"></div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">Protocol Distribution</span>
+            <span class="card-subtitle">Layer 3/4/7 Flow Breakdown</span>
+        </div>
+        <div id="protocolDistChart" class="chart-box"></div>
+    </div>
+</div>
+
+<div class="grid-2">
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">Attack Category Distribution</span>
+            <span class="card-subtitle">Classified Threat Types</span>
+        </div>
+        <div id="attackCategoryChart" class="chart-box"></div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">ML Model Performance (Test Split)</span>
+            <a href="{{ url_for('dashboard.models_page') }}" class="btn btn-outline btn-sm">Manage Models</a>
+        </div>
+        <div id="modelPerfChart" class="chart-box"></div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <span class="card-title">Recent Security Incidents</span>
+        <a href="{{ url_for('dashboard.alerts_page') }}" class="btn btn-outline btn-sm">Open Alert Console</a>
+    </div>
+    <div class="table-responsive">
+        <table class="soc-table">
+            <thead>
+                <tr>
+                    <th>Alert</th>
+                    <th>Category</th>
+                    <th>Severity</th>
+                    <th>Source &rarr; Destination</th>
+                    <th>Model (Conf.)</th>
+                    <th>Traffic Origin</th>
+                    <th>Status</th>
+                    <th>Timestamp</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for inc in snapshot.recent_incidents %}
+                <tr>
+                    <td><strong>#{{ inc.id }}</strong> {{ inc.title }}</td>
+                    <td>{{ inc.threat_category }}</td>
+                    <td><span class="badge badge-{{ inc.severity|lower }}">{{ inc.severity }}</span></td>
+                    <td class="mono">{{ inc.src_ip }} &rarr; {{ inc.dst_ip }}</td>
+                    <td>{{ inc.model_used }} ({{ (inc.confidence_score * 100)|round(1) }}%)</td>
+                    <td><span class="badge badge-{{ inc.traffic_source }}">{{ inc.traffic_source|upper }}</span></td>
+                    <td>{{ inc.status }}</td>
+                    <td class="mono">{{ inc.created_at }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" style="text-align:center; color:#64748b;">No security incidents recorded yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    const initialSnapshot = {{ snapshot | tojson }};
+    renderDashboardCharts(initialSnapshot);
+    startDashboardAutoRefresh(15000);
+});
+</script>
+{% endblock %}

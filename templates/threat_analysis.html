@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Threat Analysis — {{ app_name }}{% endblock %}
+{% block page_title %}Cyber Threat Intelligence &amp; Correlation{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+    <div class="card">
+        <div class="card-header"><span class="card-title">Threats by Category &amp; Avg Confidence</span></div>
+        <div id="threatCatBar" class="chart-box"></div>
+    </div>
+    <div class="card">
+        <div class="card-header"><span class="card-title">Severity Breakdown</span></div>
+        <div id="threatSevPie" class="chart-box"></div>
+    </div>
+</div>
+
+<div class="grid-2">
+    <div class="card">
+        <div class="card-header"><span class="card-title">Top Threat Source IPs</span></div>
+        <div class="table-responsive">
+            <table class="soc-table">
+                <thead><tr><th>Source IP</th><th>Incidents</th><th>Max Severity</th><th>Attack Categories</th></tr></thead>
+                <tbody>
+                    {% for a in top_attackers %}
+                    <tr>
+                        <td class="mono"><strong>{{ a.src_ip }}</strong></td>
+                        <td>{{ a.threat_count }}</td>
+                        <td><span class="badge badge-{{ a.max_severity|lower }}">{{ a.max_severity }}</span></td>
+                        <td>{{ a.categories }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" style="color:#64748b;">No attacker profiles recorded.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><span class="card-title">Wireshark Packet Inspection Integration</span></div>
+        <p class="card-subtitle" style="margin-bottom:10px;">
+            For deep Layer-2 through Layer-7 packet forensics alongside AI flow detection:
+        </p>
+        <ul style="padding-left:18px; color:#cbd5e1; font-size:13px; line-height:1.8;">
+            <li>Open <span class="mono">datasets/samples/demo_traffic.pcap</span> or uploaded PCAPs directly in <strong>Wireshark</strong>.</li>
+            <li>Use Wireshark display filter <span class="mono">tcp.flags.syn == 1 and tcp.flags.ack == 0</span> to isolate SYN floods &amp; port scans.</li>
+            <li>Cross-reference offending source IPs with the <strong>Security Alerts</strong> page to apply reversible containment simulations.</li>
+        </ul>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header"><span class="card-title">Detailed Threat Forensics</span></div>
+    <div class="table-responsive">
+        <table class="soc-table">
+            <thead>
+                <tr>
+                    <th>Time</th><th>Category</th><th>Severity</th><th>Source &rarr; Dest:Port</th>
+                    <th>Packets / Bytes</th><th>Model</th><th>Confidence</th><th>Details</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in recent_threats %}
+                <tr>
+                    <td class="mono">{{ t.detected_at }}</td>
+                    <td><strong>{{ t.threat_category }}</strong></td>
+                    <td><span class="badge badge-{{ t.severity|lower }}">{{ t.severity }}</span></td>
+                    <td class="mono">{{ t.src_ip }} &rarr; {{ t.dst_ip }}:{{ t.dst_port }}</td>
+                    <td class="mono">{{ t.packet_count }} / {{ t.byte_count }}B</td>
+                    <td>{{ t.model_used }}</td>
+                    <td class="mono">{{ (t.confidence_score * 100)|round(1) }}%</td>
+                    <td style="font-size:12px; color:#94a3b8;">{{ t.details }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" style="text-align:center; color:#64748b;">No threat events yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    if (typeof Plotly === "undefined") return;
+    const cats = {{ by_category | tojson }};
+    const sevs = {{ by_severity | tojson }};
+
+    const barLayout = getChartLayoutBase();
+    barLayout.xaxis.type = "category";
+    Plotly.newPlot("threatCatBar", [{
+        x: cats.map(c => c.threat_category),
+        y: cats.map(c => c.cnt),
+        type: "bar",
+        marker: { color: "#38bdf8" }
+    }], barLayout, { responsive: true, displayModeBar: false });
+
+    const sevColors = { Critical: "#ef4444", High: "#f97316", Medium: "#f59e0b", Low: "#38bdf8" };
+    const pieLayout = getChartLayoutBase();
+    pieLayout.margin = { t: 10, r: 10, b: 10, l: 10 };
+    Plotly.newPlot("threatSevPie", [{
+        labels: sevs.map(s => s.severity),
+        values: sevs.map(s => s.cnt),
+        type: "pie",
+        hole: 0.45,
+        marker: { colors: sevs.map(s => sevColors[s.severity] || "#94a3b8") }
+    }], pieLayout, { responsive: true, displayModeBar: false });
+});
+</script>
+{% endblock %}
